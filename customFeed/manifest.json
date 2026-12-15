@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Feedshift",
+  "version": "1.1.0",
+  "description": "Set independent interest filters and five-minute focus sessions for your social feeds.",
+  "permissions": ["storage"],
+  "action": {"default_popup": "index.html", "default_title": "Feedshift"},
+  "options_page": "index.html",
+  "background": {"service_worker": "background.js"},
+  "content_scripts": [{
+    "matches": [
+      "https://www.youtube.com/*", "https://youtube.com/*",
+      "https://www.instagram.com/*", "https://instagram.com/*",
+      "https://x.com/*", "https://www.x.com/*",
+      "https://twitter.com/*", "https://www.twitter.com/*"
+    ],
+    "css": ["content.css"],
+    "js": ["core.js", "content.js"]
+  }],
+  "content_security_policy": {"extension_pages":"script-src 'self'; object-src 'self'"}
+}
