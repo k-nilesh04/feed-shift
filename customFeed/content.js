@@ -47,14 +47,70 @@
     }).join(' ').trim();
   }
 
+  const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+  let until, panel, previous = [], panelSignature;
+  const seen = new Set();
+
+  function permalink(item) {
+    const selector = {
+      YouTube: 'a[href^="/watch?"], a[href^="/shorts/"]',
+      Instagram: 'a[href^="/p/"], a[href^="/reel/"]',
+      X: 'a[href*="/status/"]'
+    }[adapter.platform];
+    const anchor = item.querySelector(selector);
+    if (!anchor) return;
+    const url = new URL(anchor.href);
+    if (url.origin !== location.origin) return;
+    if (url.pathname === '/watch') {
+      const id = url.searchParams.get('v');
+      if (id) return url.origin + '/watch?v=' + encodeURIComponent(id);
+    } else if (/^\/(?:shorts|p|reel)\/[\w-]+\/?$|^\/\w+\/status\/\d+$/.test(url.pathname)) {
+      return url.origin + url.pathname;
+    }
+  }
+
+  function discovery(topic) {
+    if (adapter.platform === 'Instagram') return '/explore/tags/' + topic.toLowerCase() + '/';
+    return (adapter.platform === 'YouTube' ? '/results?search_query=' : '/search?q=') +
+      encodeURIComponent(topic);
+  }
+
+  function showMore(current) {
+    const posts = previous.filter(post => !current.has(post.url)).slice(-4).reverse();
+    const signature = JSON.stringify([selected, posts]);
+    if (panel?.isConnected && signature === panelSignature) return;
+    panelSignature = signature;
+    if (!panel) {
+      panel = document.createElement('details');
+      panel.id = 'feedshift-more';
+      panel.open = true;
+    }
+    const title = document.createElement('summary');
+    title.textContent = 'More for you · Feedshift';
+    panel.replaceChildren(title);
+    function link(label, url) {
+      const a = document.createElement('a');
+      a.textContent = label;
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      panel.append(a);
+    }
+    for (const topic of selected) link(topic, discovery(topic));
+    for (const post of posts) link(post.title, post.url);
+    if (!panel.isConnected) document.body.append(panel);
+  }
+
   function refresh() {
     queued = false;
     const path = location.pathname.replace(/\/+$/, '') || '/';
     if (path !== adapter.path || !selected.length) {
+      panel?.remove();
       document.querySelectorAll('[' + attribute + ']').forEach(item => item.removeAttribute(attribute));
       return;
     }
 
+    const current = new Set(), additions = [];
     for (const item of document.querySelectorAll(adapter.items)) {
       const text = adapter.describe(item);
       const cached = matchCache.get(item);
@@ -63,7 +119,20 @@
         : Boolean(text && !FeedCore.matches(text, selected));
       matchCache.set(item, {text, version: selectionVersion, hidden});
       item.toggleAttribute(attribute, hidden);
+      const url = text && !hidden && permalink(item);
+      if (!url) continue;
+      current.add(url);
+      if (!seen.has(url)) {
+        seen.add(url);
+        additions.push({url, title: text.replace(/\s+/g, ' ').trim().slice(0, 110)});
+      }
     }
+
+    if (additions.length) {
+      chrome.runtime.sendMessage({type: 'remember', platform: adapter.platform, until,
+        posts: additions.slice(-30)}).catch(() => seen.clear());
+    }
+    if (reload) showMore(current);
 
     // A single-page app can reuse an old card as a different type of element.
     document.querySelectorAll('[' + attribute + ']').forEach(item => {
@@ -78,8 +147,18 @@
   }
 
   function applyState(state) {
-    selected = Array.isArray(state?.selected) ? state.selected : [];
-    selectionVersion += 1;
+    selected = !state?.paused && Array.isArray(state?.selected) ? state.selected : [];
+    until = state?.until;
+    seen.clear();
+    previous = [];
+    const version = ++selectionVersion;
+    if (reload && selected.length) {
+      chrome.runtime.sendMessage({type: 'previous', platform: adapter.platform, until}).then(posts => {
+        if (version !== selectionVersion || !Array.isArray(posts)) return;
+        previous = posts;
+        schedule();
+      }).catch(() => {});
+    }
     schedule();
   }
 

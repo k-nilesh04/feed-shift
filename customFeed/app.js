@@ -23,7 +23,7 @@ const colors=['#83b7fa','#c09bf5','#f5c46e','#83cddb','#b49af7','#f5a1bc','#91d9
 const ext=location.protocol==='chrome-extension:';
 if(ext && chrome.extension.getViews({type:'popup'}).includes(window))document.documentElement.classList.add('popup');
 let platform='YouTube',states={},drafts={},saving=false;
-function remaining(){return Math.max(0,(states[platform]?.until||0)-Date.now())}
+function remaining(){return Math.max(0,FeedCore.deadline(states[platform])-Date.now())}
 function render(){
  const state=states[platform],locked=remaining()>0,selected=drafts[platform]||=[];
  $('#platforms').innerHTML=FeedCore.platforms.map(p=>'<button aria-pressed="'+(platform===p)+'" class="'+(platform===p?'active':'')+'">'+icon(p)+p+'</button>').join('');
@@ -33,15 +33,18 @@ function render(){
  $('#topics').innerHTML=Object.keys(FeedCore.topics).map((t,i)=>'<button class="topic" style="--ink:'+colors[i]+';--tint:'+colors[i]+'18" aria-pressed="'+selected.includes(t)+'" '+(locked||saving?'disabled':'')+'><i>'+icon(t)+'</i>'+t+'</button>').join('');
  $('#meter').innerHTML=[0,1,2].map(i=>'<b class="'+(selected.length>i?'on':'')+'"></b>').join('');
  $('#count').textContent=selected.length+' / 3 selected';
+ $('#original').hidden=!state;
+ $('#original').disabled=saving;
+ $('#original').textContent=state?.paused?'Resume filter':'Original feed';
  $('#start').innerHTML=(locked?'Session active':state?'Confirm session':'Start session')+icon(locked?'lock':'arrow');
  $('#start').disabled=locked||saving||selected.length<2;
  tick();
 }
 function tick(){
  const ms=remaining(),seconds=Math.ceil(ms/1000),state=states[platform];
- $('#timer').textContent=state?String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'):'05:00';
- $('#status').textContent=ms?'In session':state?'Complete':'Standby';
- $('#session-info').textContent=ms?platform+' focus session':state?'Ready to switch interests':'Ready when you are';
+ $('#timer').textContent=state?String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'):'01:00';
+ $('#status').textContent=state?.paused?'Original feed':ms?'In session':state?'Complete':'Standby';
+ $('#session-info').textContent=ms?'Topics unlock at 00:00':state?'Ready to switch interests':'Original feed';
 }
 $('#platforms').onclick=e=>{const button=e.target.closest('button');if(button){platform=button.textContent;$('#message').textContent='';render()}};
 $('#topics').onclick=e=>{
@@ -51,12 +54,16 @@ $('#topics').onclick=e=>{
  drafts[platform]=list.includes(t)?list.filter(v=>v!==t):[...list,t];render();Array.from($('#topics').children).find(x=>x.textContent===t)?.focus();
 };
 function loadPlatform(p,state){states[p]=state;drafts[p]=state?.selected.slice()||[]}
-$('#start').onclick=async()=>{
+$('#original').onclick=()=>save(states[platform].paused?'resume':'pause');
+$('#start').onclick=()=>save('commit');
+async function save(type){
  const p=platform,selected=drafts[p];saving=true;render();
  try{
   let state;
-  if(ext){const result=await chrome.runtime.sendMessage({type:'commit',platform:p,selected});if(!result?.state)throw Error(result?.error||'Could not save the session. Try reopening Feedshift.');state=result.state}
-  else{const key=FeedCore.storageKey(p);state=FeedCore.session(p,selected,JSON.parse(localStorage.getItem(key)));localStorage.setItem(key,JSON.stringify(state))}
+  if(ext){const result=await chrome.runtime.sendMessage({type,platform:p,selected});if(!result?.state)throw Error(result?.error||'Could not save the session. Try reopening Feedshift.');state=result.state}
+  else{const key=FeedCore.storageKey(p);const prior=JSON.parse(localStorage.getItem(key));
+   state=type==='commit'?FeedCore.session(p,selected,prior):{...prior,paused:type==='pause'};
+   localStorage.setItem(key,JSON.stringify(state))}
   loadPlatform(p,state);$('#message').textContent='';
  }catch(e){$('#message').textContent=e.message}finally{saving=false;render()}
 };
