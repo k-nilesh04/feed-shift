@@ -75,6 +75,19 @@ test('unpacked extension applies, persists and switches independent home-feed fi
     for (const [platform, feed] of Object.entries(feeds)) {
       const page = pages[platform] = await context.newPage();
       await page.route(feed.url, route => route.fulfill({contentType: 'text/html', body: feed.container}));
+      if (platform === 'YouTube') {
+        await page.route('https://i.ytimg.com/**', route => route.abort());
+        await page.route('https://www.youtube.com/results?**', route => {
+          const prefix = route.request().url().includes('Technology') ? 'T' : 'E';
+          const contents = Array.from({length: 20}, (_, i) => ({videoRenderer: {
+            videoId: prefix + String(i).padStart(10, '0'), title: {simpleText: 'Video ' + i}
+          }}));
+          const data = {contents: {twoColumnSearchResultsRenderer: {primaryContents: {
+            sectionListRenderer: {contents: [{itemSectionRenderer: {contents}}]}
+          }}}};
+          return route.fulfill({contentType: 'text/html', body: '<script>var ytInitialData = ' + JSON.stringify(data) + ';</script>'});
+        });
+      }
       await page.goto(feed.url);
       await append(page, feed, 'matching', feed.match);
       await append(page, feed, 'unrelated', feed.other);
@@ -110,12 +123,26 @@ test('unpacked extension applies, persists and switches independent home-feed fi
         }
         throw Error('Missing matching post');
       }, path);
-      await page.reload();
-      await visible(page, 'feedshift-more');
-      const more = page.locator('#feedshift-more a');
-      await more.nth(2).waitFor();
-      assert.equal(await more.nth(2).getAttribute('href'), new URL(path, feed.url).href);
-      assert.deepEqual((await more.allTextContents()).slice(0, 2), feed.topics);
+      if (platform === 'YouTube') {
+        const cards = page.locator('#feedshift-videos div a');
+        await cards.nth(5).waitFor();
+        const links = () => cards.evaluateAll(nodes => nodes.map(a => a.href));
+        const before = await links();
+        await page.reload();
+        await cards.nth(5).waitFor();
+        const after = await links();
+        assert.equal(new Set([...before, ...after]).size, 12);
+        await page.getByRole('button', {name: 'Load more videos'}).click();
+        await page.waitForFunction(url => document.querySelector('#feedshift-videos div a')?.href !== url, after[0]);
+        assert.equal(new Set([...before, ...after, ...await links()]).size, 18);
+      } else {
+        await page.reload();
+        await visible(page, 'feedshift-more');
+        const more = page.locator('#feedshift-more a');
+        await more.nth(2).waitFor();
+        assert.equal(await more.nth(2).getAttribute('href'), new URL(path, feed.url).href);
+        assert.deepEqual((await more.allTextContents()).slice(0, 2), feed.topics);
+      }
       await append(page, feed, 'matching', feed.match);
       await append(page, feed, 'unrelated', feed.other);
       await visible(page, 'matching');
@@ -129,7 +156,7 @@ test('unpacked extension applies, persists and switches independent home-feed fi
     await reopened.getByRole('button', {name: 'Session active'}).waitFor();
     await reopened.getByRole('button', {name: 'Original feed'}).click();
     await visible(pages.YouTube, 'unrelated');
-    await pages.YouTube.locator('#feedshift-more').waitFor({state: 'detached'});
+    await pages.YouTube.locator('#feedshift-videos').waitFor({state: 'detached'});
     await hidden(pages.X, 'unrelated');
     await pages.YouTube.reload();
     await append(pages.YouTube, feeds.YouTube, 'matching', feeds.YouTube.match);

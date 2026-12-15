@@ -48,7 +48,7 @@
   }
 
   const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
-  let until, panel, previous = [], panelSignature;
+  let videos, until, panel, previous = [], panelSignature;
   const seen = new Set();
 
   function permalink(item) {
@@ -71,8 +71,7 @@
 
   function discovery(topic) {
     if (adapter.platform === 'Instagram') return '/explore/tags/' + topic.toLowerCase() + '/';
-    return (adapter.platform === 'YouTube' ? '/results?search_query=' : '/search?q=') +
-      encodeURIComponent(topic);
+    return '/search?f=video&q=' + encodeURIComponent(topic);
   }
 
   function showMore(current) {
@@ -106,6 +105,7 @@
     const path = location.pathname.replace(/\/+$/, '') || '/';
     if (path !== adapter.path || !selected.length) {
       panel?.remove();
+      videos?.remove();
       document.querySelectorAll('[' + attribute + ']').forEach(item => item.removeAttribute(attribute));
       return;
     }
@@ -132,7 +132,11 @@
       chrome.runtime.sendMessage({type: 'remember', platform: adapter.platform, until,
         posts: additions.slice(-30)}).catch(() => seen.clear());
     }
-    if (reload) showMore(current);
+    if (videos) {
+      const target = document.querySelector('ytd-browse[page-subtype="home"] #primary, ytd-browse[page-subtype="home"] ytd-rich-grid-renderer') ||
+        document.querySelector('ytd-browse[page-subtype="home"], ytd-rich-grid-renderer');
+      if (target) videos.mount(target, current);
+    } else if (reload) showMore(current);
 
     // A single-page app can reuse an old card as a different type of element.
     document.querySelectorAll('[' + attribute + ']').forEach(item => {
@@ -152,7 +156,14 @@
     seen.clear();
     previous = [];
     const version = ++selectionVersion;
-    if (reload && selected.length) {
+    videos?.remove();
+    videos = null;
+    if (adapter.platform === 'YouTube' && selected.length) {
+      const history = chrome.runtime.sendMessage({type: 'previous', platform: 'YouTube', until})
+        .then(posts => Array.isArray(posts) ? posts : []).catch(() => []);
+      videos = FeedVideos.create(selected, history, posts =>
+        chrome.runtime.sendMessage({type: 'remember', platform: 'YouTube', until, posts}).catch(() => {}));
+    } else if (reload && selected.length) {
       chrome.runtime.sendMessage({type: 'previous', platform: adapter.platform, until}).then(posts => {
         if (version !== selectionVersion || !Array.isArray(posts)) return;
         previous = posts;

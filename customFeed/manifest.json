@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Feedshift",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Set independent interest filters and one-minute focus sessions for your social feeds.",
   "permissions": ["storage"],
   "action": {"default_popup": "index.html", "default_title": "Feedshift"},
@@ -15,7 +15,7 @@
       "https://twitter.com/*", "https://www.twitter.com/*"
     ],
     "css": ["content.css"],
-    "js": ["core.js", "content.js"]
+    "js": ["core.js", "videos.js", "content.js"]
   }],
   "content_security_policy": {"extension_pages":"script-src 'self'; object-src 'self'"}
 }
