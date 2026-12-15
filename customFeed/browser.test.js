@@ -109,21 +109,21 @@ test('unpacked extension applies, persists and switches independent home-feed fi
       await visible(page, 'unrelated');
       await page.evaluate(path => history.pushState({}, '', path), new URL(feed.url).pathname);
       await hidden(page, 'unrelated');
-      const path = {YouTube: '/watch?v=abc', Instagram: '/p/abc/', X: '/creator/status/123'}[platform];
-      await page.locator('#matching').evaluate((item, path) => {
-        const link = document.createElement('a');
-        link.href = path;
-        item.append(link);
-      }, path);
-      await worker.evaluate(async path => {
-        for (let i = 0; i < 100; i++) {
-          const cache = await chrome.storage.session.get(null);
-          if (Object.values(cache).some(entry => entry.posts.some(post => post.url.endsWith(path)))) return;
-          await new Promise(resolve => setTimeout(resolve, 50));
-        }
-        throw Error('Missing matching post');
-      }, path);
       if (platform === 'YouTube') {
+        const path = '/watch?v=abc';
+        await page.locator('#matching').evaluate((item, path) => {
+          const link = document.createElement('a');
+          link.href = path;
+          item.append(link);
+        }, path);
+        await worker.evaluate(async path => {
+          for (let i = 0; i < 100; i++) {
+            const cache = await chrome.storage.session.get(null);
+            if (Object.values(cache).some(entry => entry.posts.some(post => post.url.endsWith(path)))) return;
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+          throw Error('Missing matching post');
+        }, path);
         const cards = page.locator('#feedshift-videos div a');
         await cards.nth(5).waitFor();
         const links = () => cards.evaluateAll(nodes => nodes.map(a => a.href));
@@ -137,16 +137,12 @@ test('unpacked extension applies, persists and switches independent home-feed fi
         assert.equal(new Set([...before, ...after, ...await links()]).size, 18);
       } else {
         await page.reload();
-        await visible(page, 'feedshift-more');
-        const more = page.locator('#feedshift-more a');
-        await more.nth(2).waitFor();
-        assert.equal(await more.nth(2).getAttribute('href'), new URL(path, feed.url).href);
-        assert.deepEqual((await more.allTextContents()).slice(0, 2), feed.topics);
       }
       await append(page, feed, 'matching', feed.match);
       await append(page, feed, 'unrelated', feed.other);
       await visible(page, 'matching');
       await hidden(page, 'unrelated');
+      assert.equal(await page.locator('#feedshift-more').count(), 0);
       t.diagnostic(platform + ' matched and hid cards, filtered a newly inserted card, and restored its filter after navigation and reload.');
     }
 

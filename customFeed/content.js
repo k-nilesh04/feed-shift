@@ -47,64 +47,26 @@
     }).join(' ').trim();
   }
 
-  const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
-  let videos, until, panel, previous = [], panelSignature;
+  let videos, until;
   const seen = new Set();
 
   function permalink(item) {
-    const selector = {
-      YouTube: 'a[href^="/watch?"], a[href^="/shorts/"]',
-      Instagram: 'a[href^="/p/"], a[href^="/reel/"]',
-      X: 'a[href*="/status/"]'
-    }[adapter.platform];
-    const anchor = item.querySelector(selector);
+    const anchor = item.querySelector('a[href^="/watch?"], a[href^="/shorts/"]');
     if (!anchor) return;
     const url = new URL(anchor.href);
     if (url.origin !== location.origin) return;
     if (url.pathname === '/watch') {
       const id = url.searchParams.get('v');
       if (id) return url.origin + '/watch?v=' + encodeURIComponent(id);
-    } else if (/^\/(?:shorts|p|reel)\/[\w-]+\/?$|^\/\w+\/status\/\d+$/.test(url.pathname)) {
+    } else if (/^\/shorts\/[\w-]+\/?$/.test(url.pathname)) {
       return url.origin + url.pathname;
     }
-  }
-
-  function discovery(topic) {
-    if (adapter.platform === 'Instagram') return '/explore/tags/' + topic.toLowerCase() + '/';
-    return '/search?f=video&q=' + encodeURIComponent(topic);
-  }
-
-  function showMore(current) {
-    const posts = previous.filter(post => !current.has(post.url)).slice(-4).reverse();
-    const signature = JSON.stringify([selected, posts]);
-    if (panel?.isConnected && signature === panelSignature) return;
-    panelSignature = signature;
-    if (!panel) {
-      panel = document.createElement('details');
-      panel.id = 'feedshift-more';
-      panel.open = true;
-    }
-    const title = document.createElement('summary');
-    title.textContent = 'More for you · Feedshift';
-    panel.replaceChildren(title);
-    function link(label, url) {
-      const a = document.createElement('a');
-      a.textContent = label;
-      a.href = url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      panel.append(a);
-    }
-    for (const topic of selected) link(topic, discovery(topic));
-    for (const post of posts) link(post.title, post.url);
-    if (!panel.isConnected) document.body.append(panel);
   }
 
   function refresh() {
     queued = false;
     const path = location.pathname.replace(/\/+$/, '') || '/';
     if (path !== adapter.path || !selected.length) {
-      panel?.remove();
       videos?.remove();
       document.querySelectorAll('[' + attribute + ']').forEach(item => item.removeAttribute(attribute));
       return;
@@ -119,7 +81,7 @@
         : Boolean(text && !FeedCore.matches(text, selected));
       matchCache.set(item, {text, version: selectionVersion, hidden});
       item.toggleAttribute(attribute, hidden);
-      const url = text && !hidden && permalink(item);
+      const url = videos && text && !hidden && permalink(item);
       if (!url) continue;
       current.add(url);
       if (!seen.has(url)) {
@@ -136,7 +98,7 @@
       const target = document.querySelector('ytd-browse[page-subtype="home"] #primary, ytd-browse[page-subtype="home"] ytd-rich-grid-renderer') ||
         document.querySelector('ytd-browse[page-subtype="home"], ytd-rich-grid-renderer');
       if (target) videos.mount(target, current);
-    } else if (reload) showMore(current);
+    }
 
     // A single-page app can reuse an old card as a different type of element.
     document.querySelectorAll('[' + attribute + ']').forEach(item => {
@@ -154,8 +116,7 @@
     selected = !state?.paused && Array.isArray(state?.selected) ? state.selected : [];
     until = state?.until;
     seen.clear();
-    previous = [];
-    const version = ++selectionVersion;
+    selectionVersion++;
     videos?.remove();
     videos = null;
     if (adapter.platform === 'YouTube' && selected.length) {
@@ -163,12 +124,6 @@
         .then(posts => Array.isArray(posts) ? posts : []).catch(() => []);
       videos = FeedVideos.create(selected, history, posts =>
         chrome.runtime.sendMessage({type: 'remember', platform: 'YouTube', until, posts}).catch(() => {}));
-    } else if (reload && selected.length) {
-      chrome.runtime.sendMessage({type: 'previous', platform: adapter.platform, until}).then(posts => {
-        if (version !== selectionVersion || !Array.isArray(posts)) return;
-        previous = posts;
-        schedule();
-      }).catch(() => {});
     }
     schedule();
   }
