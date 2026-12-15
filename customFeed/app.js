@@ -22,33 +22,37 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.datase
 const colors=['#83b7fa','#c09bf5','#f5c46e','#83cddb','#b49af7','#f5a1bc','#91d9ac','#efa383','#9ab4de','#7bd8c0'];
 const ext=location.protocol==='chrome-extension:';
 if(ext && chrome.extension.getViews({type:'popup'}).includes(window))document.documentElement.classList.add('popup');
+let enabled=true,powerBusy=false;
 let platform='YouTube',states={},drafts={},saving=false;
 function remaining(){return Math.max(0,FeedCore.deadline(states[platform])-Date.now())}
 function render(){
+ $('#power').disabled=powerBusy||saving;
+ $('#power').setAttribute('aria-checked',String(enabled));
+ $('#power span').textContent=enabled?'Feedshift ON':'Feedshift OFF';
  const state=states[platform],locked=remaining()>0,selected=drafts[platform]||=[];
  $('#platforms').innerHTML=FeedCore.platforms.map(p=>'<button aria-pressed="'+(platform===p)+'" class="'+(platform===p?'active':'')+'">'+icon(p)+p+'</button>').join('');
  $('#tag').innerHTML=icon(platform)+platform;
  $('#hint').textContent='Select 2–3 topics for your '+platform+' feed.';
  $('#open-feed').href=FeedCore.homepages[platform];
- $('#topics').innerHTML=Object.keys(FeedCore.topics).map((t,i)=>'<button class="topic" style="--ink:'+colors[i]+';--tint:'+colors[i]+'18" aria-pressed="'+selected.includes(t)+'" '+(locked||saving?'disabled':'')+'><i>'+icon(t)+'</i>'+t+'</button>').join('');
+ $('#topics').innerHTML=Object.keys(FeedCore.topics).map((t,i)=>'<button class="topic" style="--ink:'+colors[i]+';--tint:'+colors[i]+'18" aria-pressed="'+selected.includes(t)+'" '+(!enabled||locked||saving?'disabled':'')+'><i>'+icon(t)+'</i>'+t+'</button>').join('');
  $('#meter').innerHTML=[0,1,2].map(i=>'<b class="'+(selected.length>i?'on':'')+'"></b>').join('');
  $('#count').textContent=selected.length+' / 3 selected';
  $('#original').hidden=!state;
- $('#original').disabled=saving;
+ $('#original').disabled=!enabled||saving;
  $('#original').textContent=state?.paused?'Resume filter':'Original feed';
  $('#start').innerHTML=(locked?'Session active':state?'Confirm session':'Start session')+icon(locked?'lock':'arrow');
- $('#start').disabled=locked||saving||selected.length<2;
+ $('#start').disabled=!enabled||locked||saving||selected.length<2;
  tick();
 }
 function tick(){
  const ms=remaining(),seconds=Math.ceil(ms/1000),state=states[platform];
  $('#timer').textContent=state?String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'):'01:00';
- $('#status').textContent=state?.paused?'Original feed':ms?'In session':state?'Complete':'Standby';
- $('#session-info').textContent=ms?'Topics unlock at 00:00':state?'Ready to switch interests':'Original feed';
+ $('#status').textContent=!enabled?'OFF':state?.paused?'Original feed':ms?'In session':state?'Complete':'Standby';
+ $('#session-info').textContent=!enabled?'All feeds unfiltered':ms?'Topics unlock at 00:00':state?'Ready to switch interests':'Original feed';
 }
 $('#platforms').onclick=e=>{const button=e.target.closest('button');if(button){platform=button.textContent;$('#message').textContent='';render()}};
 $('#topics').onclick=e=>{
- const b=e.target.closest('button');if(!b||remaining()||saving)return;
+ const b=e.target.closest('button');if(!enabled||!b||remaining()||saving)return;
  const t=b.textContent,list=drafts[platform]||[];$('#message').textContent='';
  if(!list.includes(t)&&list.length===3){$('#message').textContent='Remove a topic before adding another.';return}
  drafts[platform]=list.includes(t)?list.filter(v=>v!==t):[...list,t];render();Array.from($('#topics').children).find(x=>x.textContent===t)?.focus();
@@ -67,13 +71,25 @@ async function save(type){
   loadPlatform(p,state);$('#message').textContent='';
  }catch(e){$('#message').textContent=e.message}finally{saving=false;render()}
 };
+$('#power').onclick=async()=>{
+ const next=!enabled;
+ powerBusy=true;render();
+ try{
+  if(ext)await chrome.storage.local.set({enabled:next});
+  else localStorage.setItem('enabled',JSON.stringify(next));
+  enabled=next;
+  $('#message').textContent='';
+ }catch(e){$('#message').textContent='Could not change Feedshift. Please try again.'}
+ finally{powerBusy=false;render()}
+};
 async function initialize(){
  const data=ext?await chrome.storage.local.get(null):{};
+ enabled=ext?data.enabled!==false:localStorage.getItem('enabled')!=='false';
  for(const p of FeedCore.platforms){const k=FeedCore.storageKey(p);if(!Object.hasOwn(states,p))loadPlatform(p,ext?data[k]:JSON.parse(localStorage.getItem(k)))}
- render();setInterval(()=>{if($('#topics button')?.disabled&&!saving&&!remaining())render();else tick()},250);
+ render();setInterval(()=>{if(enabled&&$('#topics button')?.disabled&&!saving&&!remaining())render();else tick()},250);
 }
-if(ext)chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local')for(const p of FeedCore.platforms){const change=changes[FeedCore.storageKey(p)];if(change){loadPlatform(p,change.newValue);render()}}});
-else window.addEventListener('storage',e=>{for(const p of FeedCore.platforms)if(e.key===FeedCore.storageKey(p)){loadPlatform(p,JSON.parse(e.newValue));render()}});
+if(ext)chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;if(changes.enabled){enabled=changes.enabled.newValue!==false;render()}for(const p of FeedCore.platforms){const change=changes[FeedCore.storageKey(p)];if(change){loadPlatform(p,change.newValue);render()}}});
+else window.addEventListener('storage',e=>{if(e.key==='enabled'){enabled=e.newValue!=='false';render()}for(const p of FeedCore.platforms)if(e.key===FeedCore.storageKey(p)){loadPlatform(p,JSON.parse(e.newValue));render()}});
 initialize().catch(()=>{$('#message').textContent='Could not read your sessions. Try reopening Feedshift.'});
 if(!ext)document.querySelector('.intro').textContent='Preview mode. Load Feedshift in Chrome to filter your feeds.';
 function drawWave(){

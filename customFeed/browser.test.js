@@ -109,6 +109,13 @@ test('unpacked extension applies, persists and switches independent home-feed fi
     const reopened = await context.newPage();
     await reopened.goto(controllerUrl);
     await reopened.getByRole('button', {name: 'Session active'}).waitFor();
+    const power = reopened.getByRole('switch', {name:'Enable Feedshift on all platforms'});
+    await power.click();
+    for (const page of Object.values(pages)) await visible(page, 'unrelated');
+    await reopened.reload();
+    await reopened.locator('#power[aria-checked="false"]').waitFor();
+    await power.click();
+    for (const page of Object.values(pages)) await hidden(page, 'unrelated');
     await reopened.getByRole('button', {name: 'Original feed'}).click();
     await visible(pages.YouTube, 'unrelated');
     await pages.YouTube.locator('#feedshift-videos').waitFor({state: 'detached'});

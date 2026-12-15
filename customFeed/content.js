@@ -32,7 +32,8 @@
   const matchCache = new WeakMap();
   let selected = [];
   let selectionVersion = 0;
-  let observedChange = false;
+  let enabled = true, state;
+  const changed = new Set();
   let queued = false;
 
   function read(item, selector) {
@@ -82,6 +83,55 @@
     if (choice !== active) choice.click();
   }
 
+  // Filtering can leave the next-page marker continuously visible. Give the
+  // site's loader a chance to run again without scrolling the user or fetching posts.
+  let retryTimer, retries = 0, totalRetries = 0, lastCard, filtered = false;
+  const atHome = () => (location.pathname.replace(/\/+$/, '') || '/') === adapter.path;
+  function cancelRetry() {
+    if (retryTimer !== undefined) clearTimeout(retryTimer);
+    retryTimer = undefined;
+  }
+  function nearEnd() {
+    const root = document.scrollingElement;
+    return root && root.scrollHeight - root.scrollTop - root.clientHeight < 450;
+  }
+  function checkEnd() {
+    if (!filtered || !selected.length || document.hidden || !atHome() || !nearEnd()) {
+      cancelRetry();
+      return;
+    }
+    if (retryTimer !== undefined || retries >= 3 || totalRetries >= 8) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      if (!filtered || !selected.length || document.hidden || !atHome() || !nearEnd()) return;
+      retries++;
+      totalRetries++;
+      if (adapter.platform === 'YouTube') {
+        const marker = document.querySelector('ytd-browse[page-subtype="home"] ytd-rich-grid-renderer ytd-continuation-item-renderer:not([hidden])');
+        if (marker && !marker.querySelector('[aria-busy="true"], #spinner[active]')) {
+          // Re-arm intersection observers even when a whole batch was hidden.
+          marker.setAttribute('data-feedshift-rearm', '');
+          setTimeout(() => marker.removeAttribute('data-feedshift-rearm'), 120);
+        }
+      }
+      document.dispatchEvent(new Event('scroll', {bubbles: true}));
+      window.dispatchEvent(new Event('resize'));
+      checkEnd();
+    }, 1000 * (retries + 1));
+  }
+  function userScroll(event) {
+    if (!selected.length || !event.isTrusted) return;
+    if (event.deltaY > 0 || ['End','PageDown','ArrowDown',' '].includes(event.key)) {
+      retries = totalRetries = 0;
+      checkEnd();
+    }
+  }
+  window.addEventListener('wheel', userScroll, {passive:true});
+  window.addEventListener('keydown', userScroll);
+  window.addEventListener('scroll', checkEnd, {passive:true});
+  window.addEventListener('resize', checkEnd);
+  document.addEventListener('visibilitychange', checkEnd);
+
   function refresh() {
     queued = false;
     const path = location.pathname.replace(/\/+$/, '') || '/';
@@ -90,11 +140,20 @@
       else if (selected.length || appliedChip) syncTopic();
     }
     if (path !== adapter.path || !selected.length) {
+      filtered = false;
+      cancelRetry();
       document.querySelectorAll('[' + attribute + ']').forEach(item => item.removeAttribute(attribute));
       return;
     }
 
-    for (const item of document.querySelectorAll(adapter.items)) {
+    const cards = document.querySelectorAll(adapter.items);
+    const tail = cards[cards.length - 1];
+    if (tail !== lastCard) {
+      lastCard = tail;
+      retries = 0;
+    }
+    filtered = false;
+    for (const item of cards) {
       const text = adapter.describe(item);
       const cached = matchCache.get(item);
       const hidden = cached && cached.text === text && cached.version === selectionVersion
@@ -102,7 +161,10 @@
         : Boolean(text && !FeedCore.matches(text, selected));
       matchCache.set(item, {text, version: selectionVersion, hidden});
       item.toggleAttribute(attribute, hidden);
+      if (hidden) filtered = true;
     }
+
+    checkEnd();
 
     // A single-page app can reuse an old card as a different type of element.
     document.querySelectorAll('[' + attribute + ']').forEach(item => {
@@ -116,20 +178,31 @@
     requestAnimationFrame(refresh);
   }
 
-  function applyState(state) {
-    selected = !state?.paused && Array.isArray(state?.selected) ? state.selected : [];
+  function applyState() {
+    selected = enabled && !state?.paused && Array.isArray(state?.selected) ? state.selected : [];
+    cancelRetry();
+    retries = totalRetries = 0;
     selectionVersion++;
     attempted = false;
     schedule();
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !Object.hasOwn(changes, key)) return;
-    observedChange = true;
-    applyState(changes[key].newValue);
+    if (area !== 'local' || (!changes[key] && !changes.enabled)) return;
+    if (changes[key]) {
+      state = changes[key].newValue;
+      changed.add(key);
+    }
+    if (changes.enabled) {
+      enabled = changes.enabled.newValue !== false;
+      changed.add('enabled');
+    }
+    applyState();
   });
-  chrome.storage.local.get(key).then(data => {
-    if (!observedChange) applyState(data[key]);
+  chrome.storage.local.get([key, 'enabled']).then(data => {
+    if (!changed.has(key)) state = data[key];
+    if (!changed.has('enabled')) enabled = data.enabled !== false;
+    applyState();
   });
 
   new MutationObserver(schedule).observe(document.documentElement, {

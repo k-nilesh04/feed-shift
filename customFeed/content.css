@@ -1,3 +1,6 @@
 [data-feedshift-filtered] {
   display: none !important;
 }
+ytd-continuation-item-renderer[data-feedshift-rearm] {
+  transform: translateX(-200vw) !important;
+}

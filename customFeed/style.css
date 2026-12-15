@@ -4,3 +4,10 @@
 #original { margin-left: auto; padding: 10px 14px; font-size: 13px; background: transparent; border: 1px solid var(--line); border-radius: 7px; }
 #original:hover { border-color: var(--mint); color: var(--mint); }
 @media(max-width:530px) { .count { width:100%; } #original { margin-left:0; } }
+.power-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px }
+#power { display:flex; align-items:center; gap:10px; padding:8px 12px; border:1px solid #50575c; border-radius:24px; color:#e2e6eb; background:#22272b; font-size:13px; font-weight:650 }
+#power b { display:block; width:34px; padding:3px; border-radius:16px; background:#697178; box-sizing:border-box }
+#power b::before { content:""; display:block; width:14px; height:14px; border-radius:50%; background:white }
+#power[aria-checked=true] { color:var(--mint); background:#12241f; border-color:#40775f }
+#power[aria-checked=true] b { background:var(--mint) }
+#power[aria-checked=true] b::before { background:#12241f; transform:translateX(14px) }

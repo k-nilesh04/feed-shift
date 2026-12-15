@@ -2,6 +2,10 @@
 
 Feedshift filters the desktop home feeds on YouTube, Instagram, and X. Each platform has independent interests and a one-minute session.
 
+The **Feedshift ON/OFF** switch at the top of the toolbar popup controls filtering across all supported tabs. OFF restores the original feeds and stops loading retries. ON reuses saved selections and respects individually paused platforms. The one-minute deadline keeps running.
+
+At the bottom of a filtered feed, Feedshift signals the site to check for more posts. On YouTube it also briefly moves the loading marker out of view to trigger the next batch. Retries stop after three attempts without new cards or eight total attempts before further user input. Sites determine which posts are available.
+
 1. Open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**. Select this folder.
 2. Refresh any supported feed that was open before installation.
 3. Open Feedshift from the Chrome toolbar, select a platform and two or three interests, and click **Start session**. Use **Open home feed** to go to that platform.
