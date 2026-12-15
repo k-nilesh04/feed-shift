@@ -47,32 +47,53 @@
     }).join(' ').trim();
   }
 
-  let videos, until;
-  const seen = new Set();
-
-  function permalink(item) {
-    const anchor = item.querySelector('a[href^="/watch?"], a[href^="/shorts/"]');
-    if (!anchor) return;
-    const url = new URL(anchor.href);
-    if (url.origin !== location.origin) return;
-    if (url.pathname === '/watch') {
-      const id = url.searchParams.get('v');
-      if (id) return url.origin + '/watch?v=' + encodeURIComponent(id);
-    } else if (/^\/shorts\/[\w-]+\/?$/.test(url.pathname)) {
-      return url.origin + url.pathname;
+  // Use only Home's native topic controls. Leave a user's manual choice alone.
+  const chipSelector = 'ytd-browse[page-subtype="home"] yt-chip-cloud-chip-renderer';
+  let appliedChip = '', attempted = false;
+  function syncTopic() {
+    if (attempted && (selected.length || !appliedChip)) return;
+    const chips = Array.from(document.querySelectorAll(chipSelector));
+    const label = chip => chip.textContent.trim().toLowerCase();
+    const active = chips.find(chip => chip.matches('[selected], [aria-selected="true"], [aria-pressed="true"]'));
+    if (!active) return;
+    const all = chips.find(chip => label(chip) === 'all');
+    if (!all) return;
+    if (active !== all && label(active) !== appliedChip) {
+      appliedChip = '';
+      attempted = true;
+      return;
     }
+    if (!selected.length) {
+      if (appliedChip && active !== all) all.click();
+      appliedChip = '';
+      attempted = true;
+      return;
+    }
+    const choices = chips.filter(chip => chip !== all && !chip.hasAttribute('disabled') &&
+      selected.some(topic => FeedCore.topics[topic].includes(label(chip))));
+    if (!choices.length) {
+      if (appliedChip && active !== all) all.click();
+      appliedChip = '';
+      return;
+    }
+    const choice = choices[Math.floor(Math.random() * choices.length)];
+    attempted = true;
+    appliedChip = label(choice);
+    if (choice !== active) choice.click();
   }
 
   function refresh() {
     queued = false;
     const path = location.pathname.replace(/\/+$/, '') || '/';
+    if (adapter.platform === 'YouTube') {
+      if (path !== adapter.path) attempted = false;
+      else if (selected.length || appliedChip) syncTopic();
+    }
     if (path !== adapter.path || !selected.length) {
-      videos?.remove();
       document.querySelectorAll('[' + attribute + ']').forEach(item => item.removeAttribute(attribute));
       return;
     }
 
-    const current = new Set(), additions = [];
     for (const item of document.querySelectorAll(adapter.items)) {
       const text = adapter.describe(item);
       const cached = matchCache.get(item);
@@ -81,23 +102,6 @@
         : Boolean(text && !FeedCore.matches(text, selected));
       matchCache.set(item, {text, version: selectionVersion, hidden});
       item.toggleAttribute(attribute, hidden);
-      const url = videos && text && !hidden && permalink(item);
-      if (!url) continue;
-      current.add(url);
-      if (!seen.has(url)) {
-        seen.add(url);
-        additions.push({url, title: text.replace(/\s+/g, ' ').trim().slice(0, 110)});
-      }
-    }
-
-    if (additions.length) {
-      chrome.runtime.sendMessage({type: 'remember', platform: adapter.platform, until,
-        posts: additions.slice(-30)}).catch(() => seen.clear());
-    }
-    if (videos) {
-      const target = document.querySelector('ytd-browse[page-subtype="home"] #primary, ytd-browse[page-subtype="home"] ytd-rich-grid-renderer') ||
-        document.querySelector('ytd-browse[page-subtype="home"], ytd-rich-grid-renderer');
-      if (target) videos.mount(target, current);
     }
 
     // A single-page app can reuse an old card as a different type of element.
@@ -114,17 +118,8 @@
 
   function applyState(state) {
     selected = !state?.paused && Array.isArray(state?.selected) ? state.selected : [];
-    until = state?.until;
-    seen.clear();
     selectionVersion++;
-    videos?.remove();
-    videos = null;
-    if (adapter.platform === 'YouTube' && selected.length) {
-      const history = chrome.runtime.sendMessage({type: 'previous', platform: 'YouTube', until})
-        .then(posts => Array.isArray(posts) ? posts : []).catch(() => []);
-      videos = FeedVideos.create(selected, history, posts =>
-        chrome.runtime.sendMessage({type: 'remember', platform: 'YouTube', until, posts}).catch(() => {}));
-    }
+    attempted = false;
     schedule();
   }
 
@@ -142,7 +137,7 @@
     childList: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ['alt', 'aria-label', 'title', 'page-subtype', 'data-testid', 'href', 'role']
+    attributeFilter: ['selected', 'aria-selected', 'aria-pressed', 'alt', 'aria-label', 'title', 'page-subtype', 'data-testid', 'href', 'role']
   });
   window.addEventListener('popstate', schedule);
   window.navigation?.addEventListener('currententrychange', schedule);

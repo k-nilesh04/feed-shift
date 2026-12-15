@@ -9,9 +9,7 @@ Feedshift filters the desktop home feeds on YouTube, Instagram, and X. Each plat
 
 5. Click **Original feed** at any time to restore all posts for that platform, including in other open tabs. **Resume filter** restores your topics. Pausing does not reset the one-minute limit on changing topics.
 
-On YouTube Home, **Videos for you** requests public YouTube search results for each selected topic when you activate the filter or reload. **Load more videos** varies the search terms. The shelf mixes up to six video links with thumbnails, skipping recently displayed URLs in the current tab. Searches send your topic terms to YouTube without cookies. When YouTube blocks a request or results run out, use the search links. These are search results, not a guarantee of recent uploads or unwatched videos.
-
-Instagram and X filter posts in place without adding a floating panel. On YouTube, Feedshift keeps up to 30 matching links and short excerpts per tab in browser session memory to reduce repeats. Closing the tab clears them.
+Feedshift uses the existing home feeds. On YouTube Home, when All is active, it can select one matching native topic chip on activation or reload. Original feed returns that selection to All. A manually selected different topic is left alone. If no supported chip is available, Feedshift filters the supplied cards locally, as it does on Instagram and X. No separate feed, search fetches, or post history are added. The platforms control which recommendations are available.
 
 Feedshift uses English keywords in titles, captions, and available descriptions. It hides unrelated cards it can read, leaves cards without readable text visible, and applies the same rules to cards added as you scroll. Filtering happens in the browser. The sites still supply the posts and recommendations.
 

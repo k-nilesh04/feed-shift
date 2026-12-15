@@ -75,19 +75,6 @@ test('unpacked extension applies, persists and switches independent home-feed fi
     for (const [platform, feed] of Object.entries(feeds)) {
       const page = pages[platform] = await context.newPage();
       await page.route(feed.url, route => route.fulfill({contentType: 'text/html', body: feed.container}));
-      if (platform === 'YouTube') {
-        await page.route('https://i.ytimg.com/**', route => route.abort());
-        await page.route('https://www.youtube.com/results?**', route => {
-          const prefix = route.request().url().includes('Technology') ? 'T' : 'E';
-          const contents = Array.from({length: 20}, (_, i) => ({videoRenderer: {
-            videoId: prefix + String(i).padStart(10, '0'), title: {simpleText: 'Video ' + i}
-          }}));
-          const data = {contents: {twoColumnSearchResultsRenderer: {primaryContents: {
-            sectionListRenderer: {contents: [{itemSectionRenderer: {contents}}]}
-          }}}};
-          return route.fulfill({contentType: 'text/html', body: '<script>var ytInitialData = ' + JSON.stringify(data) + ';</script>'});
-        });
-      }
       await page.goto(feed.url);
       await append(page, feed, 'matching', feed.match);
       await append(page, feed, 'unrelated', feed.other);
@@ -109,40 +96,12 @@ test('unpacked extension applies, persists and switches independent home-feed fi
       await visible(page, 'unrelated');
       await page.evaluate(path => history.pushState({}, '', path), new URL(feed.url).pathname);
       await hidden(page, 'unrelated');
-      if (platform === 'YouTube') {
-        const path = '/watch?v=abc';
-        await page.locator('#matching').evaluate((item, path) => {
-          const link = document.createElement('a');
-          link.href = path;
-          item.append(link);
-        }, path);
-        await worker.evaluate(async path => {
-          for (let i = 0; i < 100; i++) {
-            const cache = await chrome.storage.session.get(null);
-            if (Object.values(cache).some(entry => entry.posts.some(post => post.url.endsWith(path)))) return;
-            await new Promise(resolve => setTimeout(resolve, 50));
-          }
-          throw Error('Missing matching post');
-        }, path);
-        const cards = page.locator('#feedshift-videos div a');
-        await cards.nth(5).waitFor();
-        const links = () => cards.evaluateAll(nodes => nodes.map(a => a.href));
-        const before = await links();
-        await page.reload();
-        await cards.nth(5).waitFor();
-        const after = await links();
-        assert.equal(new Set([...before, ...after]).size, 12);
-        await page.getByRole('button', {name: 'Load more videos'}).click();
-        await page.waitForFunction(url => document.querySelector('#feedshift-videos div a')?.href !== url, after[0]);
-        assert.equal(new Set([...before, ...after, ...await links()]).size, 18);
-      } else {
-        await page.reload();
-      }
+      await page.reload();
       await append(page, feed, 'matching', feed.match);
       await append(page, feed, 'unrelated', feed.other);
       await visible(page, 'matching');
       await hidden(page, 'unrelated');
-      assert.equal(await page.locator('#feedshift-more').count(), 0);
+      assert.equal(await page.locator('#feedshift-more, #feedshift-videos').count(), 0);
       t.diagnostic(platform + ' matched and hid cards, filtered a newly inserted card, and restored its filter after navigation and reload.');
     }
 

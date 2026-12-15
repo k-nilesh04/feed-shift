@@ -12,12 +12,11 @@ function worker() {
       remove: async key => delete data[key]
     };
   };
-  let receive, close;
+  let receive;
   const url = 'chrome-extension://test/index.html';
   const chrome = {
     runtime: {getURL: () => url, onMessage: {addListener: fn => receive = fn}},
-    tabs: {onRemoved: {addListener: fn => close = fn}},
-    storage: {local: area(), session: area()}
+    storage: {local: area()}
   };
   vm.runInNewContext(fs.readFileSync(__dirname + '/background.js', 'utf8'),
     {FeedCore: require('./core'), importScripts() {}, chrome, console});
@@ -27,7 +26,7 @@ function worker() {
       if (!receive({type, platform, ...data}, sender, resolve)) resolve(null);
     });
   }
-  return {send, close};
+  return {send};
 }
 
 test('original feed is immediate, per platform and preserves the category deadline', async () => {
@@ -43,22 +42,4 @@ test('original feed is immediate, per platform and preserves the category deadli
   assert.equal(resumed.until, state.until);
   assert.deepEqual(resumed.selected, data.selected);
   assert.match((await send('Instagram', 'commit', data)).error, /still running/);
-});
-
-test('reload history is bounded, deduplicated and scoped to tab, platform and session', async () => {
-  const {send, close} = worker();
-  const {state: {until}} = await send('X', 'commit', {selected: ['Gaming','Education']});
-  const posts = Array.from({length: 35}, (_, i) => ({url: 'https://x.com/a/status/' + i, title: 'Gaming'}));
-  const read = (id = 1) => send('X', 'previous', {until}, id);
-  await send('X', 'remember', {until, posts}, 1);
-  await send('X', 'remember', {until, posts: posts.slice(-1)}, 1);
-  assert.deepEqual(Array.from(await read()), posts.slice(-30));
-  assert.equal((await read(2)).length, 0);
-  assert.equal((await send('Instagram', 'previous', {until}, 1)).length, 0);
-  assert.equal((await send('X', 'previous', {until: until - 1}, 1)).length, 0);
-  await send('X', 'pause');
-  assert.equal((await read()).length, 0);
-  await send('X', 'resume');
-  await close(1);
-  assert.equal((await read()).length, 0);
 });
