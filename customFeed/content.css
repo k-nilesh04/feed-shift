@@ -1,3 +1,23 @@
 [data-feedshift-filtered] {
   display: none !important;
 }
+#feedshift-more {
+  position: fixed;
+  bottom: 18px;
+  left: 18px;
+  z-index: 1000;
+  max-width: min(300px, 80vw);
+  max-height: 40vh;
+  overflow: auto;
+  padding: 12px 16px;
+  background: #12241f;
+  border: 1px solid #315044;
+  border-radius: 14px;
+  color: #fff;
+  font: 14px/1.45 system-ui, sans-serif;
+  box-shadow: 0 6px 24px #0003;
+}
+#feedshift-more summary { cursor: pointer; font-weight: 600; }
+#feedshift-more a { display: inline-block; margin: 8px 10px 0 0; color: #84efbc; }
+#feedshift-more a[href^="https"] { display: block; color: white; overflow-wrap: anywhere; }
+#feedshift-more a:hover { text-decoration: underline; }

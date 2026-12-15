@@ -96,7 +96,26 @@ test('unpacked extension applies, persists and switches independent home-feed fi
       await visible(page, 'unrelated');
       await page.evaluate(path => history.pushState({}, '', path), new URL(feed.url).pathname);
       await hidden(page, 'unrelated');
+      const path = {YouTube: '/watch?v=abc', Instagram: '/p/abc/', X: '/creator/status/123'}[platform];
+      await page.locator('#matching').evaluate((item, path) => {
+        const link = document.createElement('a');
+        link.href = path;
+        item.append(link);
+      }, path);
+      await worker.evaluate(async path => {
+        for (let i = 0; i < 100; i++) {
+          const cache = await chrome.storage.session.get(null);
+          if (Object.values(cache).some(entry => entry.posts.some(post => post.url.endsWith(path)))) return;
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        throw Error('Missing matching post');
+      }, path);
       await page.reload();
+      await visible(page, 'feedshift-more');
+      const more = page.locator('#feedshift-more a');
+      await more.nth(2).waitFor();
+      assert.equal(await more.nth(2).getAttribute('href'), new URL(path, feed.url).href);
+      assert.deepEqual((await more.allTextContents()).slice(0, 2), feed.topics);
       await append(page, feed, 'matching', feed.match);
       await append(page, feed, 'unrelated', feed.other);
       await visible(page, 'matching');
@@ -108,7 +127,16 @@ test('unpacked extension applies, persists and switches independent home-feed fi
     const reopened = await context.newPage();
     await reopened.goto(controllerUrl);
     await reopened.getByRole('button', {name: 'Session active'}).waitFor();
-    t.diagnostic(await reopened.locator('#topics').innerHTML());
+    await reopened.getByRole('button', {name: 'Original feed'}).click();
+    await visible(pages.YouTube, 'unrelated');
+    await pages.YouTube.locator('#feedshift-more').waitFor({state: 'detached'});
+    await hidden(pages.X, 'unrelated');
+    await pages.YouTube.reload();
+    await append(pages.YouTube, feeds.YouTube, 'matching', feeds.YouTube.match);
+    await append(pages.YouTube, feeds.YouTube, 'unrelated', feeds.YouTube.other);
+    await visible(pages.YouTube, 'unrelated');
+    await reopened.getByRole('button', {name: 'Resume filter'}).click();
+    await hidden(pages.YouTube, 'unrelated');
     assert.equal(await reopened.getByRole('button', {name: 'Technology', exact: true}).getAttribute('aria-pressed'), 'true');
     assert.equal(await reopened.getByRole('button', {name: 'Travel', exact: true}).isDisabled(), true);
     const keys = ['feed:YouTube', 'feed:Instagram', 'feed:X'];

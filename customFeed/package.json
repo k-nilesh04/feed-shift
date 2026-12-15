@@ -1,11 +1,11 @@
 {
   "name": "feedshift",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node --test core.test.js",
+    "test": "node --test core.test.js worker.test.js",
     "test:browser": "node --test browser.test.js"
   },
   "devDependencies": {

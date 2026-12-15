@@ -22,6 +22,12 @@ const FeedCore = (() => {
     return [topic, new RegExp('\\b(?:' + alternatives.join('|') + ')(?:s|es)?\\b', 'i')];
   }));
 
+  // Older installations saved a five-minute deadline without a duration.
+  function deadline(state) {
+    if (!state) return 0;
+    return state.duration ? state.until : state.until - 240_000;
+  }
+
   function session(platform, selected, prior, now = Date.now()) {
     if (!platforms.includes(platform) || !Array.isArray(selected) ||
         selected.length < 2 || selected.length > 3 ||
@@ -29,10 +35,10 @@ const FeedCore = (() => {
         selected.some(topic => !Object.hasOwn(topics, topic))) {
       throw new Error('Choose 2–3 unique topics.');
     }
-    if (prior && now < prior.until) {
+    if (prior && now < deadline(prior)) {
       throw new Error('Your current session is still running.');
     }
-    return {selected: [...selected], until: now + 300_000};
+    return {selected: [...selected], duration: 60_000, until: now + 60_000};
   }
 
   function matches(text, selected) {
@@ -40,6 +46,6 @@ const FeedCore = (() => {
     return selected.some(topic => patterns[topic]?.test(normalized));
   }
 
-  return {topics, homepages, platforms, session, matches, storageKey: platform => 'feed:' + platform};
+  return {topics, homepages, platforms, deadline, session, matches, storageKey: platform => 'feed:' + platform};
 })();
 if (typeof module === 'object') module.exports = FeedCore;
