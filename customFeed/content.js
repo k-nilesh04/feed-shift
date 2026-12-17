@@ -1,32 +1,12 @@
 (() => {
-  const host = location.hostname.replace(/^www\./, '');
-  const adapters = {
-    'youtube.com': {
+  const adapter = {
       platform: 'YouTube',
       path: '/',
       items: 'ytd-rich-item-renderer, ytd-rich-grid-slim-media, ytm-shorts-lockup-view-model',
       describe: item => read(item,
         '#video-title, #video-title-link, .yt-lockup-metadata-view-model__title, .shortsLockupViewModelHostMetadataTitle, h3, a[href^="/watch"], a[href^="/shorts"]')
-    },
-    'instagram.com': {
-      platform: 'Instagram',
-      path: '/',
-      items: 'main article, main [role="article"]',
-      describe: item => read(item,
-        'h1, [data-testid="post-caption"], span[dir="auto"], div[dir="auto"], a[href*="/explore/tags/"], img[alt]')
-    },
-    'x.com': {
-      platform: 'X',
-      path: '/home',
-      items: '[data-testid="primaryColumn"] [data-testid="cellInnerDiv"]',
-      describe: item => {
-        const tweet = item.querySelector('article[data-testid="tweet"]');
-        return tweet && read(tweet,
-          '[data-testid="tweetText"], [data-testid="card.wrapper"], [data-testid="tweetPhoto"] img[alt], video[aria-label]');
-      }
-    }
+
   };
-  const adapter = adapters[host === 'twitter.com' ? 'x.com' : host];
   const key = FeedCore.storageKey(adapter.platform);
   const attribute = 'data-feedshift-filtered';
   const matchCache = new WeakMap();
@@ -38,10 +18,6 @@
 
   function read(item, selector) {
     return Array.from(item.querySelectorAll(selector), node => {
-      if (node.tagName === 'IMG' && /^(image|photo|video)$/i.test(node.alt.trim())) return '';
-      if (node.tagName === 'IMG' && /^photo (by|shared by) /i.test(node.alt)) {
-        return node.alt.split('May be an image of ')[1] || '';
-      }
       return [node.textContent, node.getAttribute('title'), node.getAttribute('aria-label'), node.getAttribute('alt')]
         .filter(Boolean)
         .join(' ');
@@ -106,7 +82,7 @@
       if (!filtered || !selected.length || document.hidden || !atHome() || !nearEnd()) return;
       retries++;
       totalRetries++;
-      if (adapter.platform === 'YouTube') {
+      {
         const marker = document.querySelector('ytd-browse[page-subtype="home"] ytd-rich-grid-renderer ytd-continuation-item-renderer:not([hidden])');
         if (marker && !marker.querySelector('[aria-busy="true"], #spinner[active]')) {
           // Re-arm intersection observers even when a whole batch was hidden.
@@ -135,7 +111,7 @@
   function refresh() {
     queued = false;
     const path = location.pathname.replace(/\/+$/, '') || '/';
-    if (adapter.platform === 'YouTube') {
+    {
       if (path !== adapter.path) attempted = false;
       else if (selected.length || appliedChip) syncTopic();
     }

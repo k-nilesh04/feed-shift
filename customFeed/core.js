@@ -12,9 +12,7 @@ const FeedCore = (() => {
     Travel: ['travel', 'tourism', 'vacation', 'itinerary', 'backpacking', 'destination', 'road trip', 'travel vlog', 'sightseeing']
   };
   const homepages = {
-    YouTube: 'https://www.youtube.com/',
-    Instagram: 'https://www.instagram.com/',
-    X: 'https://x.com/home'
+    YouTube: 'https://www.youtube.com/'
   };
   const platforms = Object.keys(homepages);
   const patterns = Object.fromEntries(Object.entries(topics).map(([topic, keywords]) => {

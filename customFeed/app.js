@@ -10,12 +10,10 @@ const icons={
  Fitness:'m3 9 6-6m6 18 6-6M2 6l4-4m12 20 4-4M5 11l6-6m2 14 6-6M8 8l8 8',
  News:'M3 4h15v16H5q-2 0-2-2zM18 8h3v10q0 2-3 2M6 8h8m-8 4h3v4H6zm6 0h2m-2 4h2',
  Travel:'m2 14 8-3 7-8q3-2 4 0l-5 9 3 7-2 2-5-6-5 3-3-1z',
- X:'m4 3 12 18h4L8 3zM20 3 4 21'
 };
 function icon(name){
  const start='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none">';
  if(name==='YouTube')return start+'<rect x="1" y="4" width="22" height="16" rx="5" fill="#ff4954"/><path d="m10 8 7 4-7 4z" fill="white"/></svg>';
- if(name==='Instagram')return start+'<g stroke="#f295c7" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17" cy="7" r="1.1" fill="#f295c7"/></svg>';
  return start+'<path d="'+icons[name]+'" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
@@ -23,14 +21,14 @@ const colors=['#83b7fa','#c09bf5','#f5c46e','#83cddb','#b49af7','#f5a1bc','#91d9
 const ext=location.protocol==='chrome-extension:';
 if(ext && chrome.extension.getViews({type:'popup'}).includes(window))document.documentElement.classList.add('popup');
 let enabled=true,powerBusy=false;
-let platform='YouTube',states={},drafts={},saving=false;
+const platform='YouTube';
+let states={},drafts={},saving=false;
 function remaining(){return Math.max(0,FeedCore.deadline(states[platform])-Date.now())}
 function render(){
  $('#power').disabled=powerBusy||saving;
  $('#power').setAttribute('aria-checked',String(enabled));
  $('#power span').textContent=enabled?'Feedshift ON':'Feedshift OFF';
  const state=states[platform],locked=remaining()>0,selected=drafts[platform]||=[];
- $('#platforms').innerHTML=FeedCore.platforms.map(p=>'<button aria-pressed="'+(platform===p)+'" class="'+(platform===p?'active':'')+'">'+icon(p)+p+'</button>').join('');
  $('#tag').innerHTML=icon(platform)+platform;
  $('#hint').textContent='Select 2–3 topics for your '+platform+' feed.';
  $('#open-feed').href=FeedCore.homepages[platform];
@@ -48,9 +46,8 @@ function tick(){
  const ms=remaining(),seconds=Math.ceil(ms/1000),state=states[platform];
  $('#timer').textContent=state?String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'):'01:00';
  $('#status').textContent=!enabled?'OFF':state?.paused?'Original feed':ms?'In session':state?'Complete':'Standby';
- $('#session-info').textContent=!enabled?'All feeds unfiltered':ms?'Topics unlock at 00:00':state?'Ready to switch interests':'Original feed';
+ $('#session-info').textContent=!enabled?'YouTube unfiltered':ms?'Topics unlock at 00:00':state?'Ready to switch interests':'Original feed';
 }
-$('#platforms').onclick=e=>{const button=e.target.closest('button');if(button){platform=button.textContent;$('#message').textContent='';render()}};
 $('#topics').onclick=e=>{
  const b=e.target.closest('button');if(!enabled||!b||remaining()||saving)return;
  const t=b.textContent,list=drafts[platform]||[];$('#message').textContent='';
@@ -83,7 +80,7 @@ $('#power').onclick=async()=>{
  finally{powerBusy=false;render()}
 };
 async function initialize(){
- const data=ext?await chrome.storage.local.get(null):{};
+ const data=ext?await chrome.storage.local.get(['enabled', FeedCore.storageKey(platform)]):{};
  enabled=ext?data.enabled!==false:localStorage.getItem('enabled')!=='false';
  for(const p of FeedCore.platforms){const k=FeedCore.storageKey(p);if(!Object.hasOwn(states,p))loadPlatform(p,ext?data[k]:JSON.parse(localStorage.getItem(k)))}
  render();setInterval(()=>{if(enabled&&$('#topics button')?.disabled&&!saving&&!remaining())render();else tick()},250);
@@ -91,7 +88,7 @@ async function initialize(){
 if(ext)chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;if(changes.enabled){enabled=changes.enabled.newValue!==false;render()}for(const p of FeedCore.platforms){const change=changes[FeedCore.storageKey(p)];if(change){loadPlatform(p,change.newValue);render()}}});
 else window.addEventListener('storage',e=>{if(e.key==='enabled'){enabled=e.newValue!=='false';render()}for(const p of FeedCore.platforms)if(e.key===FeedCore.storageKey(p)){loadPlatform(p,JSON.parse(e.newValue));render()}});
 initialize().catch(()=>{$('#message').textContent='Could not read your sessions. Try reopening Feedshift.'});
-if(!ext)document.querySelector('.intro').textContent='Preview mode. Load Feedshift in Chrome to filter your feeds.';
+if(!ext)document.querySelector('.intro').textContent='Preview mode. Load Feedshift in Chrome to filter YouTube Home.';
 function drawWave(){
  const canvas=$('#wave'),w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio||1;
  canvas.width=w*d;canvas.height=h*d;

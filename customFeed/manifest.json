@@ -1,20 +1,34 @@
 {
   "manifest_version": 3,
-  "name": "Feedshift",
-  "version": "1.5.0",
-  "description": "Set independent interest filters and one-minute focus sessions for your social feeds.",
-  "permissions": ["storage"],
-  "action": {"default_popup": "index.html", "default_title": "Feedshift"},
-  "background": {"service_worker": "background.js"},
-  "content_scripts": [{
-    "matches": [
-      "https://www.youtube.com/*", "https://youtube.com/*",
-      "https://www.instagram.com/*", "https://instagram.com/*",
-      "https://x.com/*", "https://www.x.com/*",
-      "https://twitter.com/*", "https://www.twitter.com/*"
-    ],
-    "css": ["content.css"],
-    "js": ["core.js", "content.js"]
-  }],
-  "content_security_policy": {"extension_pages":"script-src 'self'; object-src 'self'"}
+  "name": "Feedshift for YouTube",
+  "version": "1.6.0",
+  "description": "Filter YouTube Home by two or three interests. Switch topics after one minute or restore the original feed anytime.",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_popup": "index.html",
+    "default_title": "Feedshift"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://youtube.com/*"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "js": [
+        "core.js",
+        "content.js"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
 }

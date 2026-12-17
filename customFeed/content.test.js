@@ -118,3 +118,4 @@ test('a short feed retries without scrolling and stops when no new cards arrive'
   assert.equal(page.events.filter(e => e === 'scroll').length, 3);
   assert.equal(page.advance(), false);
 });
+

@@ -16,26 +16,6 @@ const feeds = {
     other: 'Vacation itinerary',
     next: '/watch?v=test'
   },
-  Instagram: {
-    url: 'https://www.instagram.com/',
-    container: '<main></main>',
-    destination: 'main',
-    card: (id, text) => '<article id="' + id + '"><span dir="auto">' + text + '</span></article>',
-    topics: ['Fitness', 'Motivation'],
-    match: '#StrengthTraining',
-    other: 'Venture capital and startups',
-    next: '/explore/'
-  },
-  X: {
-    url: 'https://x.com/home',
-    container: '<main data-testid="primaryColumn"></main>',
-    destination: 'main',
-    card: (id, text) => '<div id="' + id + '" data-testid="cellInnerDiv"><article data-testid="tweet"><div data-testid="tweetText">' + text + '</div></article></div>',
-    topics: ['Business', 'News'],
-    match: 'Stock market headlines',
-    other: 'Minecraft gameplay',
-    next: '/explore'
-  }
 };
 
 async function visible(page, id) {
@@ -48,7 +28,7 @@ async function hidden(page, id) {
   assert.equal(await card.getAttribute('data-feedshift-filtered'), '');
 }
 
-test('unpacked extension applies, persists and switches independent home-feed filters', {timeout: 180000}, async t => {
+test('unpacked extension applies, persists and switches the YouTube Home filter', {timeout: 180000}, async t => {
   const profile = await mkdtemp(join(tmpdir(), 'feedshift-test-'));
   let context;
   let browser;
@@ -80,7 +60,6 @@ test('unpacked extension applies, persists and switches independent home-feed fi
       await append(page, feed, 'unrelated', feed.other);
       await visible(page, 'unrelated');
 
-      await controller.getByRole('button', {name: platform, exact: true}).click();
       const [first, second] = feed.topics.map(name => controller.getByRole('button', {name, exact: true}));
       await first.click();
       assert.equal(await controller.locator('#start').isDisabled(), true);
@@ -109,7 +88,7 @@ test('unpacked extension applies, persists and switches independent home-feed fi
     const reopened = await context.newPage();
     await reopened.goto(controllerUrl);
     await reopened.getByRole('button', {name: 'Session active'}).waitFor();
-    const power = reopened.getByRole('switch', {name:'Enable Feedshift on all platforms'});
+    const power = reopened.getByRole('switch', {name:'Enable Feedshift on YouTube'});
     await power.click();
     for (const page of Object.values(pages)) await visible(page, 'unrelated');
     await reopened.reload();
@@ -119,16 +98,15 @@ test('unpacked extension applies, persists and switches independent home-feed fi
     await reopened.getByRole('button', {name: 'Original feed'}).click();
     await visible(pages.YouTube, 'unrelated');
     await pages.YouTube.locator('#feedshift-videos').waitFor({state: 'detached'});
-    await hidden(pages.X, 'unrelated');
     await pages.YouTube.reload();
     await append(pages.YouTube, feeds.YouTube, 'matching', feeds.YouTube.match);
     await append(pages.YouTube, feeds.YouTube, 'unrelated', feeds.YouTube.other);
     await visible(pages.YouTube, 'unrelated');
     await reopened.getByRole('button', {name: 'Resume filter'}).click();
     await hidden(pages.YouTube, 'unrelated');
-    assert.equal(await reopened.getByRole('button', {name: 'Technology', exact: true}).getAttribute('aria-pressed'), 'true');
+    assert.equal(await reopened.getByText('Technology', {exact:true}).getAttribute('aria-pressed'), 'true');
     assert.equal(await reopened.getByRole('button', {name: 'Travel', exact: true}).isDisabled(), true);
-    const keys = ['feed:YouTube', 'feed:Instagram', 'feed:X'];
+    const keys = ['feed:YouTube'];
     const saved = await worker.evaluate(keys => chrome.storage.local.get(keys), keys);
     for (const [platform, feed] of Object.entries(feeds)) {
       assert.deepEqual(saved['feed:' + platform].selected, feed.topics);
@@ -143,16 +121,14 @@ test('unpacked extension applies, persists and switches independent home-feed fi
     await worker.evaluate(state => chrome.storage.local.set({'feed:YouTube': {...state, until: Date.now() + 1500}}), saved['feed:YouTube']);
     await reopened.getByRole('button', {name: 'Confirm session'}).waitFor();
     await hidden(pages.YouTube, 'unrelated');
-    await reopened.getByRole('button', {name: 'Technology', exact: true}).click();
-    await reopened.getByRole('button', {name: 'Education', exact: true}).click();
+    await reopened.getByText('Technology', {exact:true}).click();
+    await reopened.getByText('Education', {exact:true}).click();
     await reopened.getByRole('button', {name: 'Travel', exact: true}).click();
     await reopened.getByRole('button', {name: 'Entertainment', exact: true}).click();
     await hidden(pages.YouTube, 'unrelated');
     await reopened.getByRole('button', {name: 'Confirm session'}).click();
     await visible(pages.YouTube, 'unrelated');
     await hidden(pages.YouTube, 'matching');
-    await hidden(pages.Instagram, 'unrelated');
-    await hidden(pages.X, 'unrelated');
   } finally {
     await context?.close();
     await browser?.close();

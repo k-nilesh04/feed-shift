@@ -11,3 +11,9 @@
 #power[aria-checked=true] { color:var(--mint); background:#12241f; border-color:#40775f }
 #power[aria-checked=true] b { background:var(--mint) }
 #power[aria-checked=true] b::before { background:#12241f; transform:translateX(14px) }
+
+
+/* Keep YouTube controls inside Chrome's popup height limit. */
+html.popup aside, html.popup .intro { display: none; }
+html.popup .power-row { margin-bottom: 12px; }
+html.popup .interests { margin-top: 14px; }

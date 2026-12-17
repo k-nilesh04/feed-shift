@@ -21,7 +21,7 @@ function worker() {
   vm.runInNewContext(fs.readFileSync(__dirname + '/background.js', 'utf8'),
     {FeedCore: require('./core'), importScripts() {}, chrome, console});
   function send(platform, type, data = {}, id) {
-    const sender = id ? {frameId: 0, tab: {id}, url: 'https://x.com/home'} : {url};
+    const sender = id ? {frameId: 0, tab: {id}, url: 'https://www.youtube.com/'} : {url};
     return new Promise(resolve => {
       if (!receive({type, platform, ...data}, sender, resolve)) resolve(null);
     });
@@ -29,17 +29,17 @@ function worker() {
   return {send};
 }
 
-test('original feed is immediate, per platform and preserves the category deadline', async () => {
+test('original feed is immediate, and preserves the category deadline', async () => {
   const {send} = worker();
   const data = {selected: ['Gaming','Education']};
-  const {state} = await send('X', 'commit', data);
-  await send('Instagram', 'commit', data);
-  assert.equal(await send('X', 'pause', {}, 1), null);
-  assert.equal((await send('X', 'pause')).state.paused, true);
-  assert.match((await send('X', 'commit', data)).error, /still running/);
-  const resumed = (await send('X', 'resume')).state;
+  const {state} = await send('YouTube', 'commit', data);
+  assert.equal(await send('other', 'commit', data), null);
+  assert.equal(await send('YouTube', 'pause', {}, 1), null);
+  assert.equal((await send('YouTube', 'pause')).state.paused, true);
+  assert.match((await send('YouTube', 'commit', data)).error, /still running/);
+  const resumed = (await send('YouTube', 'resume')).state;
   assert.equal(resumed.paused, false);
   assert.equal(resumed.until, state.until);
   assert.deepEqual(resumed.selected, data.selected);
-  assert.match((await send('Instagram', 'commit', data)).error, /still running/);
+
 });

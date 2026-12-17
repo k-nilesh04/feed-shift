@@ -1,7 +1,7 @@
 {
   "name": "feedshift",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
