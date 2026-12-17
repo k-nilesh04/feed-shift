@@ -40,6 +40,7 @@ function feed(platform, initial = 'All', short = false) {
     dispatchEvent(e) { events.push(e.type); },
     addEventListener() {},
     querySelectorAll(selector) {
+      if (selector.includes('continuation')) return [marker];
       if (selector.includes('yt-chip')) return chips;
       if (selector === '[data-feedshift-filtered]') return cards.filter(c => c.hidden);
       return cards;
@@ -156,4 +157,17 @@ test('a stalled hidden tail becomes scrollable until another batch arrives', () 
   assert.equal(page.cards.filter(c=>!c.hidden).length,9);
   page.append('Minecraft gameplay');
   assert.equal(page.cards.filter(c=>!c.hidden).length,2);
+});
+test('a matching card in a cached hidden page cannot empty the active grid', () => {
+  const page = feed('YouTube');
+  const [cached, active] = page.cards;
+  cached.closest = () => ({hidden:true});
+  page.update();
+  assert.equal(active.hidden, false);
+  page.append('Minecraft on a budget');
+  assert.equal(active.hidden, true);
+  assert.equal(page.cards[2].hidden, false);
+  active.closest = () => ({hidden:true});
+  page.update();
+  assert.equal(active.hidden, false);
 });

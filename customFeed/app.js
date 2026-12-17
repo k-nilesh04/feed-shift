@@ -105,3 +105,24 @@ function drawWave(){
  }
 }
 new ResizeObserver(drawWave).observe($('#wave'));
+
+// Check the current tab without requesting browsing history or tab URLs.
+async function showTabStatus() {
+  const status = $('#tab-status');
+  status.hidden = false;
+  try {
+    const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+    const info = await chrome.tabs.sendMessage(tab.id, {type:'feedStatus'});
+    status.textContent = !info.home ? 'Open YouTube Home to use the filter.'
+      : !info.active ? 'Original feed · Filter inactive'
+      : !info.total ? 'No Home cards detected. Refresh YouTube Home.'
+      : info.matches + ' matches · ' + info.showing + ' of ' + info.total + ' cards shown · ' +
+        (info.loader ? 'Next batch marker detected' : 'No next batch marker detected');
+  } catch {
+    status.textContent = 'No connection. Open YouTube Home and refresh the tab.';
+  }
+}
+if (ext && document.documentElement.classList.contains('popup')) {
+  showTabStatus();
+  setInterval(showTabStatus, 1500);
+}

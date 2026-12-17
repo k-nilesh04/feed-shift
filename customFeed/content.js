@@ -24,12 +24,22 @@
     }).join(' ').trim();
   }
 
+  // YouTube retains hidden pages during in-tab navigation. Their cards
+  // and continuation markers must never influence the active Home grid.
+  function activeNode(node) {
+    return !node.closest?.('[hidden], [aria-hidden="true"], [inert], ytd-browse:not([page-subtype="home"])');
+  }
+  function homeCards() {
+    return Array.from(document.querySelectorAll(adapter.items)).filter(item =>
+      activeNode(item) && !item.parentElement?.closest(adapter.items));
+  }
+
   // Use only Home's native topic controls. Leave a user's manual choice alone.
   const chipSelector = 'ytd-browse[page-subtype="home"] yt-chip-cloud-chip-renderer';
   let appliedChip = '', attempted = false;
   function syncTopic() {
     if (attempted && (selected.length || !appliedChip)) return;
-    const chips = Array.from(document.querySelectorAll(chipSelector));
+    const chips = Array.from(document.querySelectorAll(chipSelector)).filter(activeNode);
     const label = chip => chip.textContent.trim().toLowerCase();
     const active = chips.find(chip => chip.matches('[selected], [aria-selected="true"], [aria-pressed="true"]'));
     if (!active) return;
@@ -70,6 +80,10 @@
     schedule();
   }
   const markerSelector = 'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer ytd-continuation-item-renderer:not([hidden])';
+  function continuation() {
+    return Array.from(document.querySelectorAll(markerSelector)).find(node =>
+      activeNode(node) && !node.closest?.('ytd-rich-shelf-renderer, ytd-reel-shelf-renderer'));
+  }
   const atHome = () => (location.pathname.replace(/\/+$/, '') || '/') === adapter.path;
   function cancelRetry() {
     if (retryTimer !== undefined) clearTimeout(retryTimer);
@@ -80,7 +94,7 @@
     if (!root) return false;
     if (root.scrollHeight - root.scrollTop - root.clientHeight < 700) return true;
     // YouTube may leave a footer or another shelf below the continuation.
-    const rect = document.querySelector(markerSelector)?.getBoundingClientRect?.();
+    const rect = continuation()?.getBoundingClientRect?.();
     return rect && rect.width > 0 && rect.bottom >= 0 && rect.top < root.clientHeight + 450;
   }
   function checkEnd() {
@@ -99,11 +113,11 @@
       retries++;
       totalRetries++;
       {
-        const marker = document.querySelector(markerSelector);
+        const marker = continuation();
         if (marker && !marker.querySelector('[aria-busy="true"], #spinner[active]')) {
           // Re-arm intersection observers even when a whole batch was hidden.
           marker.setAttribute('data-feedshift-rearm', '');
-          setTimeout(() => marker.removeAttribute('data-feedshift-rearm'), 120);
+          setTimeout(() => marker.removeAttribute('data-feedshift-rearm'), 300);
         }
       }
       document.dispatchEvent(new Event('scroll', {bubbles: true}));
@@ -152,7 +166,7 @@
       return;
     }
 
-    const cards = document.querySelectorAll(adapter.items);
+    const cards = homeCards();
     const tail = cards[cards.length - 1];
     if (tail !== lastCard) {
       lastCard = tail;
@@ -182,12 +196,12 @@
       item.toggleAttribute(attribute, matches > 0 && !fallback?.has(item));
     }
     // A short grid can stall even when every loaded card already matches.
-    watchEnd = cards.length > 0 || Boolean(document.querySelector(markerSelector));
+    watchEnd = cards.length > 0 || Boolean(continuation());
     checkEnd();
 
     // A single-page app can reuse an old card as a different type of element.
     document.querySelectorAll('[' + attribute + ']').forEach(item => {
-      if (!item.matches(adapter.items)) item.removeAttribute(attribute);
+      if (!item.matches(adapter.items) || !activeNode(item) || item.parentElement?.closest(adapter.items)) item.removeAttribute(attribute);
     });
   }
 
@@ -225,12 +239,22 @@
     applyState();
   });
 
+  // Answer only the extension popup. No video titles or account data leave the tab.
+  chrome.runtime?.onMessage.addListener((message, sender, reply) => {
+    if (message?.type !== 'feedStatus') return;
+    const cards = atHome() ? homeCards() : [];
+    reply({home:atHome(), active:!!selected.length, total:cards.length,
+      matches:cards.filter(item => FeedCore.matches(adapter.describe(item),selected)).length,
+      showing:cards.filter(item => !item.hasAttribute(attribute)).length,
+      loader:!!continuation(), retries});
+  });
+
   new MutationObserver(schedule).observe(document.documentElement, {
     subtree: true,
     childList: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ['selected', 'aria-selected', 'aria-pressed', 'alt', 'aria-label', 'title', 'page-subtype', 'data-testid', 'href', 'role']
+    attributeFilter: ['hidden', 'aria-hidden', 'inert', 'selected', 'aria-selected', 'aria-pressed', 'alt', 'aria-label', 'title', 'page-subtype', 'data-testid', 'href', 'role']
   });
   window.addEventListener('popstate', schedule);
   window.navigation?.addEventListener('currententrychange', schedule);

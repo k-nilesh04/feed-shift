@@ -2,6 +2,7 @@
   display: none !important;
 }
 ytd-continuation-item-renderer[data-feedshift-rearm] {
-  transform: translateX(-200vw) !important;
+  /* Leave even a large IntersectionObserver root margin. */
+  display: none !important;
 }
 

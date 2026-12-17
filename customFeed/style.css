@@ -17,3 +17,4 @@
 html.popup aside, html.popup .intro { display: none; }
 html.popup .power-row { margin-bottom: 12px; }
 html.popup .interests { margin-top: 14px; }
+#tab-status { font-size: 12px; color: var(--mint); margin-top: 8px; }

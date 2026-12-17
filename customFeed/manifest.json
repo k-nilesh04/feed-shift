@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Feedshift for YouTube",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Filter YouTube Home by two or three interests. Switch topics after one minute or restore the original feed anytime.",
   "permissions": [
     "storage"

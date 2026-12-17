@@ -84,6 +84,34 @@ test('unpacked extension applies, persists and switches the YouTube Home filter'
       t.diagnostic(platform + ' matched and hid cards, filtered a newly inserted card, and restored its filter after navigation and reload.');
     }
 
+    // A cached page and its loader must be ignored. Simulate YouTube's
+    // observer with a prefetch margin larger than the viewport.
+    const home = pages.YouTube;
+    await home.bringToFront();
+    await home.evaluate(() => {
+      const root = document.querySelector('ytd-browse');
+      const cached = root.cloneNode(true);
+      cached.hidden = true;
+      cached.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+      cached.querySelector('ytd-rich-grid-renderer').append(document.createElement('ytd-continuation-item-renderer'));
+      root.before(cached);
+      document.querySelector('#matching').remove();
+      const marker = document.createElement('ytd-continuation-item-renderer');
+      marker.style.cssText = 'display:block;height:40px';
+      root.querySelector('ytd-rich-grid-renderer').append(marker);
+      let entries = 0;
+      window.observer = new IntersectionObserver(changes => {
+        for (const change of changes) {
+          if (!change.isIntersecting || ++entries !== 2) continue;
+          marker.insertAdjacentHTML('beforebegin', '<ytd-rich-item-renderer id="matching"><h3>JavaScript tutorial</h3></ytd-rich-item-renderer>');
+          window.observer.disconnect();
+        }
+      }, {rootMargin:'3000px'});
+      window.observer.observe(marker);
+    });
+    await visible(home,'unrelated');
+    await visible(home,'matching');
+    await hidden(home,'unrelated');
     await controller.close();
     const reopened = await context.newPage();
     await reopened.goto(controllerUrl);

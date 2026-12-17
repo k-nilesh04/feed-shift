@@ -11,3 +11,5 @@ When All is selected, Feedshift can click a matching native topic on activation 
 Near the bottom, the extension retries loading up to three times without new cards or eight times before another downward scroll, swipe, wheel or key input. If nothing matches, native cards stay visible until a match arrives. If loading stalls on hidden cards, up to eight trailing cards become visible so you can keep scrolling. A new batch restores filtering. OFF and Original feed stop retries.
 
 Run npm test for logic checks. For the unpacked extension test, install dependencies and Chromium with npm ci and npx playwright install chromium, then run npm run test:browser. The test uses simulated YouTube cards.
+
+Version 1.6.2 ignores hidden cached pages and nested shelf loaders. It briefly hides and restores the active continuation marker to reset visibility even with large prefetch margins. The toolbar popup shows counts for the current YouTube Home tab and whether a continuation marker exists. The counts stay in the extension and do not include account details or titles. If the popup reports no connection, refresh the YouTube tab after reloading the extension.
