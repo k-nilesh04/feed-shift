@@ -29,6 +29,7 @@ function feed(platform, initial = 'All', short = false) {
     querySelector() { return this; },
     querySelectorAll: () => [{textContent, getAttribute() {}}],
     matches: () => true,
+    hasAttribute() { return this.hidden; },
     toggleAttribute(name, value) { this.hidden = value; },
     removeAttribute() { this.hidden = false; }
   });
@@ -62,7 +63,7 @@ function feed(platform, initial = 'All', short = false) {
     change({[FeedCore.storageKey(platform)]: {newValue}}, 'local');
   }
   apply(false);
-  return {cards, apply, update, active: () => active, advance, events,
+  return {cards, apply, update, listeners, active: () => active, advance, events,
     power(value) { change({enabled:{newValue:value}}, 'local'); },
     append(text) { cards.push(makeCard(text)); update(); },
     scroll() { document.scrollingElement.scrollTop = 4300; listeners.scroll(); }
@@ -119,3 +120,40 @@ test('a short feed retries without scrolling and stops when no new cards arrive'
   assert.equal(page.advance(), false);
 });
 
+test('zero matches keeps Home usable, then restores filtering on the next batch', () => {
+  const page = feed('YouTube', 'All', true);
+  page.cards.shift();
+  page.update();
+  assert.deepEqual(page.cards.map(c => c.hidden), [false]);
+  page.append('Concert');
+  assert.deepEqual(page.cards.map(c => c.hidden), [false,false]);
+  page.append('Minecraft challenge');
+  assert.deepEqual(page.cards.map(c => c.hidden), [true,true,false]);
+  page.cards.pop();
+  page.update();
+  assert.deepEqual(page.cards.map(c => c.hidden), [false,false]);
+});
+test('an all-matching short grid still retries and trusted input restarts it', () => {
+  const page = feed('YouTube','All',true);
+  page.cards.pop();
+  page.update();
+  for (let i=0;i<12 && page.advance();i++) {}
+  assert.equal(page.events.filter(e=>e==='scroll').length,3);
+  page.listeners.wheel({isTrusted:false,deltaY:1});
+  assert.equal(page.advance(),false);
+  page.listeners.touchstart({touches:[{clientY:240}]});
+  page.listeners.touchmove({isTrusted:true,touches:[{clientY:60}]});
+  assert.equal(page.advance(),true);
+  assert.equal(page.events.filter(e=>e==='scroll').length,4);
+  page.power(false);
+  assert.equal(page.advance(),true); // pending marker cleanup
+  assert.equal(page.advance(),false);
+});
+test('a stalled hidden tail becomes scrollable until another batch arrives', () => {
+  const page = feed('YouTube','All',true);
+  for(let i=0;i<12;i++) page.append('Music concert');
+  for(let i=0;i<12 && page.advance();i++) {}
+  assert.equal(page.cards.filter(c=>!c.hidden).length,9);
+  page.append('Minecraft gameplay');
+  assert.equal(page.cards.filter(c=>!c.hidden).length,2);
+});

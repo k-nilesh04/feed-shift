@@ -8,6 +8,6 @@ The content script runs only on youtube.com and www.youtube.com so it can detect
 
 When All is selected, Feedshift can click a matching native topic on activation or reload. A manual topic is preserved. English keywords filter readable titles. Cards without text remain visible. YouTube supplies the recommendations and can repeat videos. Feedshift does not fetch search results or replace the homepage.
 
-Near the bottom, the extension retries loading up to three times without new cards or eight times before another downward wheel or key input. OFF and Original feed stop retries.
+Near the bottom, the extension retries loading up to three times without new cards or eight times before another downward scroll, swipe, wheel or key input. If nothing matches, native cards stay visible until a match arrives. If loading stalls on hidden cards, up to eight trailing cards become visible so you can keep scrolling. A new batch restores filtering. OFF and Original feed stop retries.
 
 Run npm test for logic checks. For the unpacked extension test, install dependencies and Chromium with npm ci and npx playwright install chromium, then run npm run test:browser. The test uses simulated YouTube cards.

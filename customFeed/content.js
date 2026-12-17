@@ -61,7 +61,15 @@
 
   // Filtering can leave the next-page marker continuously visible. Give the
   // site's loader a chance to run again without scrolling the user or fetching posts.
-  let retryTimer, retries = 0, totalRetries = 0, lastCard, filtered = false;
+  let retryTimer, retries = 0, totalRetries = 0, lastCard, watchEnd = false;
+  let lastTop = 0, touchY, stalledTail;
+  function releaseTail() {
+    if (!lastCard || stalledTail === lastCard || !lastCard.hasAttribute?.(attribute)) return;
+    // A match far above the viewport must not strand the user at the bottom.
+    stalledTail = lastCard;
+    schedule();
+  }
+  const markerSelector = 'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer ytd-continuation-item-renderer:not([hidden])';
   const atHome = () => (location.pathname.replace(/\/+$/, '') || '/') === adapter.path;
   function cancelRetry() {
     if (retryTimer !== undefined) clearTimeout(retryTimer);
@@ -69,21 +77,29 @@
   }
   function nearEnd() {
     const root = document.scrollingElement;
-    return root && root.scrollHeight - root.scrollTop - root.clientHeight < 450;
+    if (!root) return false;
+    if (root.scrollHeight - root.scrollTop - root.clientHeight < 700) return true;
+    // YouTube may leave a footer or another shelf below the continuation.
+    const rect = document.querySelector(markerSelector)?.getBoundingClientRect?.();
+    return rect && rect.width > 0 && rect.bottom >= 0 && rect.top < root.clientHeight + 450;
   }
   function checkEnd() {
-    if (!filtered || !selected.length || document.hidden || !atHome() || !nearEnd()) {
+    if (!watchEnd || !selected.length || document.hidden || !atHome() || !nearEnd()) {
       cancelRetry();
       return;
     }
-    if (retryTimer !== undefined || retries >= 3 || totalRetries >= 8) return;
+    if (retryTimer !== undefined) return;
+    if (retries >= 3 || totalRetries >= 8) {
+      releaseTail();
+      return;
+    }
     retryTimer = setTimeout(() => {
       retryTimer = undefined;
-      if (!filtered || !selected.length || document.hidden || !atHome() || !nearEnd()) return;
+      if (!watchEnd || !selected.length || document.hidden || !atHome() || !nearEnd()) return;
       retries++;
       totalRetries++;
       {
-        const marker = document.querySelector('ytd-browse[page-subtype="home"] ytd-rich-grid-renderer ytd-continuation-item-renderer:not([hidden])');
+        const marker = document.querySelector(markerSelector);
         if (marker && !marker.querySelector('[aria-busy="true"], #spinner[active]')) {
           // Re-arm intersection observers even when a whole batch was hidden.
           marker.setAttribute('data-feedshift-rearm', '');
@@ -104,19 +120,33 @@
   }
   window.addEventListener('wheel', userScroll, {passive:true});
   window.addEventListener('keydown', userScroll);
-  window.addEventListener('scroll', checkEnd, {passive:true});
+  window.addEventListener('touchstart', event => {
+    touchY = event.touches[0]?.clientY;
+  }, {passive:true});
+  window.addEventListener('touchmove', event => {
+    const y = event.touches[0]?.clientY;
+    if (event.isTrusted && y < touchY) {
+      retries = totalRetries = 0;
+      checkEnd();
+    }
+    touchY = y;
+  }, {passive:true});
+  window.addEventListener('scroll', event => {
+    const top = document.scrollingElement?.scrollTop || 0;
+    if (event?.isTrusted && top > lastTop) retries = totalRetries = 0;
+    lastTop = top;
+    checkEnd();
+  }, {passive:true});
   window.addEventListener('resize', checkEnd);
   document.addEventListener('visibilitychange', checkEnd);
 
   function refresh() {
     queued = false;
     const path = location.pathname.replace(/\/+$/, '') || '/';
-    {
-      if (path !== adapter.path) attempted = false;
-      else if (selected.length || appliedChip) syncTopic();
-    }
+    if (path !== adapter.path) attempted = false;
+    else if (selected.length || appliedChip) syncTopic();
     if (path !== adapter.path || !selected.length) {
-      filtered = false;
+      watchEnd = false;
       cancelRetry();
       document.querySelectorAll('[' + attribute + ']').forEach(item => item.removeAttribute(attribute));
       return;
@@ -126,9 +156,13 @@
     const tail = cards[cards.length - 1];
     if (tail !== lastCard) {
       lastCard = tail;
+      stalledTail = undefined;
       retries = 0;
     }
-    filtered = false;
+    // Decide on the complete batch first. Never collapse the entire grid
+    // while waiting for a matching title or a native topic to finish loading.
+    const rejected = [];
+    let matches = 0;
     for (const item of cards) {
       const text = adapter.describe(item);
       const cached = matchCache.get(item);
@@ -136,10 +170,19 @@
         ? cached.hidden
         : Boolean(text && !FeedCore.matches(text, selected));
       matchCache.set(item, {text, version: selectionVersion, hidden});
-      item.toggleAttribute(attribute, hidden);
-      if (hidden) filtered = true;
+      if (hidden) rejected.push(item);
+      else {
+        if (text) matches++;
+        item.toggleAttribute(attribute, false);
+      }
     }
-
+    const fallback = stalledTail && stalledTail === tail
+      ? new Set(Array.from(cards).slice(-8)) : null;
+    for (const item of rejected) {
+      item.toggleAttribute(attribute, matches > 0 && !fallback?.has(item));
+    }
+    // A short grid can stall even when every loaded card already matches.
+    watchEnd = cards.length > 0 || Boolean(document.querySelector(markerSelector));
     checkEnd();
 
     // A single-page app can reuse an old card as a different type of element.
@@ -158,6 +201,7 @@
     selected = enabled && !state?.paused && Array.isArray(state?.selected) ? state.selected : [];
     cancelRetry();
     retries = totalRetries = 0;
+    stalledTail = undefined;
     selectionVersion++;
     attempted = false;
     schedule();
